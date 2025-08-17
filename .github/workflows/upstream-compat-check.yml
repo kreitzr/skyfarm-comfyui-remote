@@ -1,0 +1,43 @@
+name: Upstream Compatibility Check
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Run daily at midnight
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout a fresh copy of ComfyUI
+        uses: actions/checkout@v4
+        with:
+          repository: comfyanonymous/ComfyUI
+          path: ComfyUI
+
+      - name: Checkout a copy of our extension
+        uses: actions/checkout@v4
+        with:
+          path: ComfyUI/custom_nodes/comfyui-remote-execution
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install ComfyUI Dependencies
+        run: |
+          cd ComfyUI
+          pip install -r requirements.txt
+
+      - name: Run a basic launch test
+        id: launch-test
+        run: |
+          # Use a timeout to prevent the workflow from running forever.
+          # We just want to see if it loads without crashing after our patch.
+          timeout 30 python main.py --disable-auto-launch || exit_code=$?
+          if [ "${exit_code:-0}" -ne 124 ]; then
+            echo "Server exited with a non-timeout code. Potential patch failure."
+            exit 1
+          fi
+          echo "Server launched and patch applied successfully."
